@@ -35,6 +35,14 @@ jobs:
             sed -i -E 's|src="'"${f}"'(\?v=[^"]*)?"|src="'"${f}"'?v='"${V}"'"|' Suno_Architect_Mobile.html
           done
 
+      - name: Bust index.html document cache (etag changes each deploy)
+        run: |
+          set -e
+          V="${GITHUB_SHA:0:7}"
+          if [ -f index.html ]; then
+            sed -i '1a<!-- gh-pages-rev: '"${V}"' -->' index.html
+          fi
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
