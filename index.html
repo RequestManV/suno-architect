@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suno Architect (Desktop)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .desktop-subtitle { color: var(--text-dim); font-size: var(--fs-meta); margin: 0; }
+        .inline-row-tight { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+        .inline-row-tight input[type="text"] { flex: 1 1 240px; min-width: 0; }
+        .analyze-status-line { margin-top: 10px; font-size: var(--fs-meta); color: var(--text-soft); display: flex; align-items: center; gap: 8px; }
+        .analyze-status-line.hidden { display: none; }
+        .dot-green { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin-right: 4px; vertical-align: middle; }
+        .analysis-readonly { background: rgba(0,0,0,0.25); border-radius: 8px; padding: 12px; font-size: var(--fs-body); line-height: 1.65; }
+        .analysis-readonly .row { margin-bottom: 6px; }
+        .analysis-readonly .label { color: var(--text-dim); font-size: var(--fs-meta); display: inline-block; min-width: 72px; }
+        #api-drawer.desktop-drawer { max-width: 420px; }
+        .settings-hint { font-size: 12px; color: #888; margin-top: 6px; }
+        .btn-gemini-copy {
+            background: transparent;
+            border: 1px solid #6c63ff;
+            color: #6c63ff;
+            border-radius: 8px;
+            padding: 8px 14px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .btn-gemini-copy:hover:not(:disabled) {
+            background: #6c63ff;
+            color: #fff;
+        }
+        .btn-gemini-copy:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="background-effects">
+        <div class="glow-orb orb-1"></div>
+        <div class="glow-orb orb-2"></div>
+        <div class="glow-orb orb-3"></div>
+    </div>
+
+    <div class="app-wrapper ux-v2">
+        <header class="main-header">
+            <div class="logo-area">
+                <i class="fa-solid fa-music neon-icon"></i>
+                <div class="logo-text">
+                    <h1 class="typo-title">Suno <span>Architect</span></h1>
+                    <p class="desktop-subtitle">Local · Flask · YouTube → Gemini</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <span class="provider-badge">localhost:5000</span>
+                <button type="button" id="api-settings-toggle" class="btn-icon-only" title="설정">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+            </div>
+        </header>
+
+        <nav class="step-nav step-nav-emphasis">
+            <div class="step active" data-step="1"><span>01</span> 참고 · 주제</div>
+            <div class="step" data-step="2"><span>02</span> 장르 · 보컬 · BPM</div>
+        </nav>
+
+        <div class="workspace-grid workspace-grid--stack-results">
+            <main class="workspace-input">
+                <!-- 1단계 -->
+                <section class="glass-panel panel-step1" id="panel-step1">
+                    <label class="section-label typo-title"><i class="fa-brands fa-youtube"></i> 참고 곡</label>
+                    <p class="typo-meta" style="margin-bottom:12px;">유튜브 URL로 분석하면 실제 오디오 기준 BPM·Key 등이 추출됩니다.</p>
+                    <div class="input-group">
+                        <div class="inline-row-tight">
+                            <input type="text" id="youtube-url" placeholder="아티스트명 - 곡명 또는 YouTube URL" autocomplete="off">
+                            <button type="button" id="btn-analyze" class="btn-secondary">분석하기</button>
+                            <button type="button" id="btn-copy-analyze-chat" class="btn-gemini-copy">💬 Gemini 챗용 복사</button>
+                        </div>
+                        <div class="or-divider">
+                            <span>또는</span>
+                        </div>
+                        <div class="json-paste-section">
+                            <label class="section-label">💬 Gemini 챗 분석 결과 붙여넣기</label>
+                            <p class="hint-text">Gemini 챗에서 받은 JSON 분석 결과를 아래에 붙여넣고 "적용" 버튼을 누르세요.</p>
+                            <div class="json-paste-row">
+                                <textarea
+                                    id="json-paste-input"
+                                    class="json-paste-textarea"
+                                    placeholder='{
+  "title": "곡 제목",
+  "bpm": 128,
+  "key": "A minor",
+  "genre": "R&B",
+  ...
+}'
+                                    rows="6"
+                                ></textarea>
+                            </div>
+                            <button
+                                id="json-apply-btn"
+                                class="btn-primary json-apply-btn"
+                                onclick="applyJsonAnalysis()"
+                                type="button"
+                            >
+                                ✅ 분석 결과 적용하기
+                            </button>
+                            <p id="json-apply-status" class="json-apply-status"></p>
+                        </div>
+                        <div id="analyze-status" class="analyze-status-line hidden">
+                            <i class="fa-solid fa-spinner fa-spin"></i>
+                            <span id="analyze-status-text">준비 중...</span>
+                        </div>
+                    </div>
+
+                    <div id="analysis-card-wrap" class="hidden" style="margin-top:20px;">
+                        <div class="preset-header">
+                            <label class="section-label typo-title"><i class="fa-solid fa-circle-check" style="color:#4ade80;"></i> 분석 완료</label>
+                        </div>
+                        <div id="analysis-result-card" class="analysis-readonly"></div>
+                    </div>
+
+                    <div class="input-group" style="margin-top:24px;">
+                        <label class="section-label typo-title" for="theme"><i class="fa-solid fa-pen-nib"></i> 가사 주제 / 컨셉</label>
+                        <textarea id="theme" placeholder="사랑, 이별, 희망... 또는 비워두면 자동 생성"></textarea>
+                    </div>
+
+                    <div class="preset-row" style="margin-top:16px;">
+                        <label class="section-label typo-title" for="language">언어</label>
+                        <select id="language">
+                            <option value="Instrumental">Instrumental</option>
+                            <option value="Korean" selected>Korean</option>
+                            <option value="English">English</option>
+                            <option value="Japanese">Japanese</option>
+                            <option value="Chinese">Chinese</option>
+                            <option value="Cantonese">Cantonese</option>
+                            <option value="Spanish">Spanish</option>
+                            <option value="French">French</option>
+                            <option value="German">German</option>
+                            <option value="Italian">Italian</option>
+                            <option value="Portuguese">Portuguese</option>
+                            <option value="Russian">Russian</option>
+                            <option value="Vietnamese">Vietnamese</option>
+                            <option value="Thai">Thai</option>
+                            <option value="Indonesian">Indonesian</option>
+                            <option value="Hindi">Hindi</option>
+                            <option value="Arabic">Arabic</option>
+                            <option value="Latin">Latin</option>
+                            <option value="Greek">Greek</option>
+                            <option value="Turkish">Turkish</option>
+                        </select>
+                    </div>
+
+                    <div class="preset-row" style="margin-top:16px;">
+                        <label class="section-label typo-title" for="secondary-language">보조 언어 (믹스)</label>
+                        <select id="secondary-language">
+                            <option value="None" selected>None</option>
+                            <option value="English(Mix K-Pop)">English(Mix K-Pop)</option>
+                            <option value="Japanese Mix">Japanese Mix</option>
+                            <option value="Chinese Mix">Chinese Mix</option>
+                            <option value="Spanish Mix">Spanish Mix</option>
+                            <option value="French Mix">French Mix</option>
+                            <option value="Latin Epic">Latin Epic</option>
+                            <option value="Arabic">Arabic</option>
+                        </select>
+                    </div>
+
+                    <div class="lyric-ratio-block glass-inner" style="margin-top:20px;">
+                        <label class="field-label-inline">
+                            <input type="checkbox" id="lyric-ratio-toggle" checked>
+                            가사 비율 조정 사용
+                        </label>
+                        <div id="lyric-ratio-controls" class="lyric-ratio-controls">
+                            <div class="lyric-ratio-inputs">
+                                <label>메인 <input type="number" id="lyric-main-ratio" min="0" max="100" value="100"></label>
+                                <label>보조 <input type="number" id="lyric-sub-ratio" min="0" max="100" value="0"></label>
+                            </div>
+                            <input type="range" id="lyric-ratio-slider" min="0" max="100" value="100" class="lyric-ratio-slider-input">
+                            <p id="lyric-ratio-display" class="lyric-ratio-display">메인 언어 100% / 보조 언어 0%</p>
+                        </div>
+                    </div>
+
+                    <div class="nav-buttons" style="margin-top:16px;">
+                        <button type="button" id="btn-step2-scroll" class="btn-secondary"><i class="fa-solid fa-arrow-down"></i> 아래 옵션으로</button>
+                    </div>
+                </section>
+
+                <!-- 2단계 -->
+                <section class="glass-panel panel-step2" id="panel-step2">
+                    <h2 class="section-label typo-title"><i class="fa-solid fa-sliders"></i> 2단계: 장르 · 보컬 · BPM</h2>
+
+                    <div class="genre-block">
+                        <label class="section-label typo-title" for="main-genre-search">메인 장르</label>
+                        <input type="search" id="main-genre-search" class="tag-filter-input" placeholder="태그 검색..." autocomplete="off">
+                        <div id="main-genre-container" class="tag-grid genre-container" aria-label="메인 장르"></div>
+                    </div>
+
+                    <div class="genre-block" style="margin-top:20px;">
+                        <label class="section-label typo-title" for="sub-genre-search">서브 장르</label>
+                        <input type="search" id="sub-genre-search" class="tag-filter-input" placeholder="태그 검색..." autocomplete="off">
+                        <div id="sub-genre-container" class="tag-grid genre-container" aria-label="서브 장르"></div>
+                    </div>
+
+                    <div class="vocal-block glass-inner" style="margin-top:20px;">
+                        <label class="section-label typo-title">보컬 구성</label>
+                        <div class="vocal-count-grid">
+                            <label>남성 보컬 <input type="number" id="male-vocal-count" min="0" max="20" value="0"></label>
+                            <label>여성 보컬 <input type="number" id="female-vocal-count" min="0" max="20" value="0"></label>
+                            <label>남성 랩 <input type="number" id="male-rap-count" min="0" max="20" value="0"></label>
+                            <label>여성 랩 <input type="number" id="female-rap-count" min="0" max="20" value="0"></label>
+                        </div>
+                        <div class="input-group step2-group-section">
+                            <label class="step2-mini-label">
+                                <i class="fa-solid fa-people-group"></i> 그룹 총 인원
+                            </label>
+                            <div class="step2-group-row">
+                                <input
+                                    type="number"
+                                    id="group-total-count"
+                                    value="0"
+                                    min="0"
+                                    max="50"
+                                    class="step2-num-input"
+                                    placeholder="0 = 솔로"
+                                />
+                                <span class="group-count-label">명 (0 = 솔로/미상)</span>
+                            </div>
+                            <div id="group-type-display" class="group-type-display"></div>
+                        </div>
+                        <p id="vocal-dashboard" class="vocal-dashboard" aria-live="polite">보컬 구성을 입력하면 여기에 요약이 표시됩니다.</p>
+                    </div>
+
+                    <div class="bpm-block glass-inner" style="margin-top:20px;">
+                        <label class="section-label typo-title" for="bpm-value">BPM</label>
+                        <div class="bpm-row">
+                            <input type="number" id="bpm-value" placeholder="128" min="1" max="300" class="bpm-value-input">
+                            <span id="bpm-lock-note" class="bpm-lock-note hidden">분석 BPM 사용 중 (잠금)</span>
+                            <button type="button" id="bpm-unlock-btn" class="btn-text hidden">잠금 해제</button>
+                        </div>
+                        <div class="bpm-presets">
+                            <button type="button" class="btn-chip" data-bpm-preset="slow">Slow (60–80)</button>
+                            <button type="button" class="btn-chip" data-bpm-preset="mid">Mid (90–110)</button>
+                            <button type="button" class="btn-chip" data-bpm-preset="fast">Fast (120–140)</button>
+                            <button type="button" class="btn-chip" data-bpm-preset="edm">EDM (140+)</button>
+                        </div>
+                    </div>
+
+                    <div class="input-group" style="margin-top:20px;">
+                        <label class="section-label typo-title" for="notes-input">Notes</label>
+                        <textarea id="notes-input" placeholder="[verse], [chorus], melancholic atmosphere..."></textarea>
+                        <p class="notes-hint typo-meta">[tag] 형식 → 가사 삽입 / 일반 텍스트 → Style of Music 추가</p>
+                    </div>
+
+                    <details class="collapsible-panel" open>
+                        <summary>악기 (확장 태그 포함)</summary>
+                        <div id="instrument-container" class="tag-grid genre-container"></div>
+                    </details>
+                    <button
+                        type="button"
+                        id="clear-auto-tags-btn"
+                        class="btn-tiny"
+                        onclick="clearAutoGeneratedTags()"
+                        style="margin-top: 8px; opacity: 0.6; font-size: 11px;"
+                    >
+                        ✦ 자동 생성 태그 초기화
+                    </button>
+
+                    <details class="collapsible-panel">
+                        <summary>곡 구조 태그</summary>
+                        <div id="v81-structure-container" class="tag-grid genre-container"></div>
+                        <div id="structure-flow-display" class="structure-flow-display"></div>
+                    </details>
+
+                    <div class="bottom-settings-row" style="margin-top:20px;">
+                        <div class="preset-row">
+                            <label for="song-structure">곡 길이 / 구조</label>
+                            <select id="song-structure">
+                                <option value="AI자동" selected>AI자동</option>
+                                <option value="Short(1:30)">Short(1:30)</option>
+                                <option value="Normal(3:00)">Normal(3:00)</option>
+                                <option value="Long(4:00+)">Long(4:00+)</option>
+                                <option value="Full Structure">Full Structure</option>
+                            </select>
+                        </div>
+                        <div class="preset-row">
+                            <label for="vocal-timbre">보컬 톤</label>
+                            <select id="vocal-timbre">
+                                <option value="AI자동" selected>AI자동</option>
+                                <option value="Bright">Bright</option>
+                                <option value="Dark">Dark</option>
+                                <option value="Warm">Warm</option>
+                                <option value="Raspy">Raspy</option>
+                                <option value="Smooth">Smooth</option>
+                                <option value="Breathy">Breathy</option>
+                                <option value="Powerful">Powerful</option>
+                            </select>
+                        </div>
+                        <div class="preset-row">
+                            <label for="track-count">트랙 수</label>
+                            <input type="number" id="track-count" min="1" max="10" value="1">
+                        </div>
+                    </div>
+
+                    <div class="nav-buttons" style="margin-top:20px;">
+                        <button type="button" id="btn-generate" class="btn-primary" disabled>
+                            <i class="fa-solid fa-sparkles"></i> Suno 프롬프트 생성
+                        </button>
+                        <button type="button" id="btn-copy-generate-chat" class="btn-gemini-copy" disabled>💬 Gemini 챗용 복사</button>
+                    </div>
+                    <div id="generate-status" class="analyze-status-line hidden" style="margin-top:10px;">
+                        <i class="fa-solid fa-spinner fa-spin"></i>
+                        <span>생성 중...</span>
+                    </div>
+                </section>
+            </main>
+
+            <aside class="workspace-output workspace-output--results">
+                <section id="result-section" class="result-area result-area--desktop">
+                    <div class="result-header">
+                        <h2><i class="fa-solid fa-compact-disc"></i> 결과</h2>
+                    </div>
+                    <p id="result-placeholder" class="typo-meta" style="margin-bottom:14px;">분석 후 생성하면 Title / Style / Lyrics 등이 여기에 표시됩니다.</p>
+                    <div id="result-body" class="result-out-stack hidden">
+                        <div class="result-out-card" data-result-card>
+                            <div class="result-out-header">
+                                <h3 class="result-out-title">Title</h3>
+                                <button type="button" class="result-out-copy" data-copy-from="result-title">Copy</button>
+                            </div>
+                            <div id="result-title" class="result-out-body">(없음)</div>
+                        </div>
+                        <div class="result-out-card" data-result-card>
+                            <div class="result-out-header">
+                                <h3 class="result-out-title">Style of Music</h3>
+                                <button type="button" class="result-out-copy" data-copy-from="result-style">Copy</button>
+                            </div>
+                            <div id="result-style" class="result-out-body result-out-body--wrap">(없음)</div>
+                        </div>
+                        <div class="result-out-card" data-result-card>
+                            <div class="result-out-header">
+                                <h3 class="result-out-title">Lyrics</h3>
+                                <button type="button" class="result-out-copy" data-copy-from="result-lyrics">Copy</button>
+                            </div>
+                            <div id="result-lyrics" class="result-out-body result-out-body--lyrics">(없음)</div>
+                        </div>
+                        <div class="result-out-card" data-result-card>
+                            <div class="result-out-header">
+                                <h3 class="result-out-title">Exclude</h3>
+                                <button type="button" class="result-out-copy" data-copy-from="result-exclude-field">Copy</button>
+                            </div>
+                            <div id="result-exclude-field" class="result-out-body result-out-body--wrap">(없음)</div>
+                        </div>
+                        <div class="result-out-card" data-result-card>
+                            <div class="result-out-header">
+                                <h3 class="result-out-title">More Options</h3>
+                                <button type="button" class="result-out-copy" data-copy-from="result-more-options-field">Copy</button>
+                            </div>
+                            <div id="result-more-options-field" class="result-out-body result-more-options">
+                                <div class="more-opt-line"><span class="more-label">Vocal Gender:</span> <span class="more-value" id="more-vocal-gender">—</span></div>
+                                <div class="more-opt-line"><span class="more-label">Lyrics Mode:</span> <span class="more-value" id="more-lyrics-mode">—</span></div>
+                                <div class="more-opt-line"><span class="more-label">Weirdness:</span> <span class="more-value" id="more-weirdness">—</span></div>
+                                <div class="more-opt-line"><span class="more-label">Style Influence:</span> <span class="more-value" id="more-style-influence">—</span></div>
+                            </div>
+                        </div>
+                        <div class="result-out-card" data-result-card>
+                            <div class="result-out-header">
+                                <h3 class="result-out-title">Vocal Direction</h3>
+                                <button type="button" class="result-out-copy" data-copy-from="result-vocal-direction">Copy</button>
+                            </div>
+                            <div id="result-vocal-direction" class="result-out-body result-out-body--wrap">(없음)</div>
+                        </div>
+                        <div class="copy-all-wrap">
+                            <button type="button" id="btn-copy-all-suno" class="btn-primary btn-copy-all">
+                                <i class="fa-solid fa-copy"></i> Copy All for Suno
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </aside>
+        </div>
+
+        <footer class="app-footer">Suno Architect Desktop — 로컬 전용</footer>
+    </div>
+
+    <div id="api-drawer" class="api-drawer hidden desktop-drawer">
+        <h3 style="margin-top:0;"><i class="fa-solid fa-key"></i> 설정</h3>
+        <div class="input-group">
+            <label for="api-key-gemini">Gemini API Key</label>
+            <input type="password" id="api-key-gemini" placeholder="Google AI Studio 키" autocomplete="off">
+        </div>
+        <div class="input-group">
+            <label for="api-key-getsongbpm">GetSongBPM API Key</label>
+            <input type="password" id="api-key-getsongbpm" placeholder="선택 사항" autocomplete="off">
+        </div>
+        <p class="settings-hint">키는 브라우저 localStorage에만 저장되며 서버에 저장되지 않습니다. 요청 시에만 Flask로 전달됩니다.</p>
+        <button type="button" id="save-settings-btn" class="btn-primary" style="width:100%;">저장 후 닫기</button>
+    </div>
+
+    <div id="toast" class="toast">복사되었습니다!</div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
