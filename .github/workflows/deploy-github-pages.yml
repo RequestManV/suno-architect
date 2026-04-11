@@ -1,0 +1,44 @@
+# Pages에 올릴 때마다 정적 자산 URL에 커밋 SHA를 붙여 캐시된 옛 JS/CSS가 로드되지 않게 함.
+# 저장소 Settings → Pages → Build and deployment → Source 를 "GitHub Actions"로 바꿔야 이 워크플로가 배포를 담당함.
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache-bust local assets in Suno_Architect_Mobile.html
+        run: |
+          set -e
+          V="${GITHUB_SHA:0:7}"
+          sed -i -E 's|href="style\.css[^"]*"|href="style.css?v='"${V}"'"|' Suno_Architect_Mobile.html
+          for f in data.js prompt.js app.js; do
+            sed -i -E 's|src="'"${f}"'(\?v=[^"]*)?"|src="'"${f}"'?v='"${V}"'"|' Suno_Architect_Mobile.html
+          done
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
